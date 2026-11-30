@@ -362,7 +362,7 @@ function Main(){
         {safeTab==="salary" &&role==="admin"&&<SalaryTab {...{settle,depts,activeDept,month,year}}/>}
         {safeTab==="adv"    &&role==="admin"&&<AdvanceTab {...{emps:monthEmps,depts,activeDept,adv,month,year,showToast,write}}/>}
         {safeTab==="ded"    &&role==="admin"&&<DedTab {...{emps:monthEmps,depts,activeDept,adv,loan,month,year,showToast,write,d}}/>}
-        {safeTab==="pfesi"  &&role==="admin"&&<PFESITab {...{settle,depts,month,year,pf,esi,write,d,mkey,emps:monthEmps,showToast}}/>}
+        {safeTab==="pfesi"  &&role==="admin"&&<PFESITab {...{settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps:monthEmps,showToast}}/>}
         {safeTab==="payslip"&&role==="admin"&&<PayslipTab {...{settle,depts,activeDept,month,year}}/>}
         {safeTab==="bank"   &&role==="admin"&&<BankTab {...{settle,depts,activeDept,month,year,dbAcc,write,d}}/>}
         {safeTab==="emps"   &&role==="admin"&&<EmpsTab {...{emps,depts,activeDept,nid,write,d}}/>}
@@ -882,7 +882,7 @@ function DedTab({emps,depts,activeDept,adv,loan,month,year,showToast,write,d}){
 }
 
 // ── PF & ESI TAB ──────────────────────────────────────────────────
-function PFESITab({settle,depts,month,year,pf,esi,write,d,mkey,emps,showToast}){
+function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,showToast}){
   const pfRows=settle.filter(s=>s.emp.pfEsi&&s.gross>0);
   const allRows=settle.filter(s=>s.emp.pfEsi);
   const [extFile,setExtFile]=useState(null);
@@ -998,6 +998,13 @@ function PFESITab({settle,depts,month,year,pf,esi,write,d,mkey,emps,showToast}){
   const totBasis=pfRows.reduce((s,r)=>s+r.pfWage,0);
   const totPF=pfRows.reduce((s,r)=>s+r.pfAmt,0);
   const totESI=pfRows.reduce((s,r)=>s+r.esiAmt,0);
+  // on-screen view: only the department currently selected
+  const vPf=pfRows.filter(s=>s.emp.deptId===activeDept);
+  const vAll=allRows.filter(s=>s.emp.deptId===activeDept);
+  const vGross=vPf.reduce((s,r)=>s+r.baseSal,0);
+  const vBasis=vPf.reduce((s,r)=>s+r.pfWage,0);
+  const vPFt=vPf.reduce((s,r)=>s+r.pfAmt,0);
+  const vESI=vPf.reduce((s,r)=>s+r.esiAmt,0);
 
   const norm=s=>s?s.toLowerCase().replace(/[^a-z]/g,""):"";
 
@@ -1254,7 +1261,7 @@ function PFESITab({settle,depts,month,year,pf,esi,write,d,mkey,emps,showToast}){
     <div style={{display:"flex",flexDirection:"column",gap:16}}>
       <div style={card}>
         <div style={{...sec,background:"#1a3d6b"}}>
-          <span>🏛 PF &amp; ESI Register — All Departments — {MONTHS[month]} {year}</span>
+          <span>🏛 PF &amp; ESI Register — {depts.find(x=>x.id===activeDept)?.name||""} — {MONTHS[month]} {year}</span>
           <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
             <button onClick={printPF} style={btn("#1a3d6b","white",true)}>🖨️ Print PF Register</button>
             <button onClick={downloadXLS} style={btn(T.saffron,T.maroonD,true)}>⬇️ PF Upload XLS</button>
@@ -1263,7 +1270,7 @@ function PFESITab({settle,depts,month,year,pf,esi,write,d,mkey,emps,showToast}){
           </div>
         </div>
         <div style={{padding:"12px 16px",display:"flex",gap:12,flexWrap:"wrap"}}>
-          {[{label:"Eligible Staff",val:pfRows.length,unit:"employees",bg:"#e8f0ff",tc:"#1a3d6b"},{label:"Total Gross",val:`₹${fi(totGross)}`,bg:"#fdf5e8",tc:T.maroon},{label:"PF Wages (max ₹25,000)",val:`₹${fi(totBasis)}`,bg:"#edf5ff",tc:"#1a3d6b"},{label:"Total PF (12%)",val:`₹${fi(totPF)}`,bg:"#dbeafe",tc:"#1e3a8a"},{label:"Total ESI (0.75%)",val:`₹${fi(totESI)}`,bg:"#dcfce7",tc:"#14532d"},{label:"Grand Total",val:`₹${fi(totPF+totESI)}`,bg:"#1a3d6b",tc:"white"}].map(x=>(
+          {[{label:"Eligible Staff",val:vPf.length,unit:"employees",bg:"#e8f0ff",tc:"#1a3d6b"},{label:"Total Gross",val:`₹${fi(vGross)}`,bg:"#fdf5e8",tc:T.maroon},{label:"PF Wages (max ₹25,000)",val:`₹${fi(vBasis)}`,bg:"#edf5ff",tc:"#1a3d6b"},{label:"Total PF (12%)",val:`₹${fi(vPFt)}`,bg:"#dbeafe",tc:"#1e3a8a"},{label:"Total ESI (0.75%)",val:`₹${fi(vESI)}`,bg:"#dcfce7",tc:"#14532d"},{label:"Grand Total",val:`₹${fi(vPFt+vESI)}`,bg:"#1a3d6b",tc:"white"}].map(x=>(
             <div key={x.label} style={{background:x.bg,borderRadius:8,padding:"10px 16px",textAlign:"center",minWidth:110}}>
               <div style={{fontSize:9,color:x.tc==="white"?"#aac4ff":T.muted,fontWeight:700,textTransform:"uppercase"}}>{x.label}</div>
               <div style={{fontSize:18,fontWeight:900,color:x.tc,marginTop:2}}>{x.val}</div>
@@ -1273,8 +1280,8 @@ function PFESITab({settle,depts,month,year,pf,esi,write,d,mkey,emps,showToast}){
         <div style={{padding:"0 16px 12px"}}>
           <div style={{fontSize:11,color:T.muted,fontWeight:700,marginBottom:6}}>BY DEPARTMENT</div>
           <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-            {depts.map(dept=>{
-              const dr=pfRows.filter(s=>s.emp.deptId===dept.id);
+            {depts.filter(dp=>dp.id===activeDept).map(dept=>{
+              const dr=vPf.filter(s=>s.emp.deptId===dept.id);
               if(dr.length===0)return null;
               return <div key={dept.id} style={{background:T.saffronPale,border:`2px solid ${dept.color}`,borderRadius:6,padding:"5px 12px",fontSize:11}}>
                 <b style={{color:dept.color}}>{dept.name}</b> · {dr.length} staff · PF ₹{fi(dr.reduce((s,r)=>s+r.pfAmt,0))} · ESI ₹{fi(dr.reduce((s,r)=>s+r.esiAmt,0))}
@@ -1296,7 +1303,7 @@ function PFESITab({settle,depts,month,year,pf,esi,write,d,mkey,emps,showToast}){
               <th style={{...thS,background:"#145214"}}>ESI (0.75%)</th>
               <th style={{...thS,background:"#6b1a1a"}}>Total</th>
             </tr></thead>
-            <tbody>{allRows.map((s,i)=>{
+            <tbody>{vAll.map((s,i)=>{
               const basis=s.pfWage;const ee=r2(Math.min(basis,15000)*0.0833);const er=r2(s.pfAmt-ee);
               const dept=depts.find(d=>d.id===s.emp.deptId);
               return <tr key={s.emp.id} style={{background:i%2===0?T.white:"#f0f5ff"}}>
@@ -1313,14 +1320,14 @@ function PFESITab({settle,depts,month,year,pf,esi,write,d,mkey,emps,showToast}){
               </tr>;
             })}</tbody>
             <tfoot><tr style={{background:"#1a3d6b"}}>
-              <td colSpan={3} style={{...tdL,color:"white",fontWeight:700}}>TOTAL — {pfRows.length} eligible staff</td>
-              <td style={{...tdS,color:"#ffd080",fontWeight:800}}>₹{fi(totGross)}</td>
-              <td style={{...tdS,color:"#aac4ff",fontWeight:800}}>₹{fi(totBasis)}</td>
-              <td style={{...tdS,color:"#60a5fa",fontWeight:800}}>₹{fi(totPF)}</td>
-              <td style={{...tdS,color:"#60a5fa",fontWeight:800}}>₹{fi(pfRows.reduce((s,r)=>s+r2(Math.min(r.pfWage,15000)*0.0833),0))}</td>
-              <td style={{...tdS,color:"#60a5fa",fontWeight:800}}>₹{fi(pfRows.reduce((s,r)=>s+r2(r.pfAmt-r2(Math.min(r.pfWage,15000)*0.0833)),0))}</td>
-              <td style={{...tdS,color:"#86efac",fontWeight:800}}>₹{fi(totESI)}</td>
-              <td style={{...tdS,color:T.saffronL,fontWeight:900,fontSize:14}}>₹{fi(totPF+totESI)}</td>
+              <td colSpan={3} style={{...tdL,color:"white",fontWeight:700}}>TOTAL — {vPf.length} eligible staff</td>
+              <td style={{...tdS,color:"#ffd080",fontWeight:800}}>₹{fi(vGross)}</td>
+              <td style={{...tdS,color:"#aac4ff",fontWeight:800}}>₹{fi(vBasis)}</td>
+              <td style={{...tdS,color:"#60a5fa",fontWeight:800}}>₹{fi(vPFt)}</td>
+              <td style={{...tdS,color:"#60a5fa",fontWeight:800}}>₹{fi(vPf.reduce((s,r)=>s+r2(Math.min(r.pfWage,15000)*0.0833),0))}</td>
+              <td style={{...tdS,color:"#60a5fa",fontWeight:800}}>₹{fi(vPf.reduce((s,r)=>s+r2(r.pfAmt-r2(Math.min(r.pfWage,15000)*0.0833)),0))}</td>
+              <td style={{...tdS,color:"#86efac",fontWeight:800}}>₹{fi(vESI)}</td>
+              <td style={{...tdS,color:T.saffronL,fontWeight:900,fontSize:14}}>₹{fi(vPFt+vESI)}</td>
             </tr></tfoot>
           </table>
         </div>
