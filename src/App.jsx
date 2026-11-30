@@ -1085,7 +1085,7 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
 
   const printPF=()=>{
     const w=window.open("","_blank","width=1100,height=800");
-    w.document.write(`<!DOCTYPE html><html><head><title>PF & ESI Register</title><style>
+    w.document.write(`<!DOCTYPE html><html><head><title>PF Register</title><style>
       body{font-family:Arial,sans-serif;margin:0;padding:20px;font-size:11px;}
       h2{margin:0;font-size:15px;}
       .hdr{background:#1a3d6b;color:white;padding:12px 18px;border-radius:6px 6px 0 0;display:flex;justify-content:space-between;align-items:center;}
@@ -1102,7 +1102,7 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
       @media print{button{display:none!important;}}
     </style></head><body>
     <div class="hdr">
-      <div><h2>🏛 PF & ESI Register — Koviloor Madalayam</h2>
+      <div><h2>🏛 PF Register — Koviloor Madalayam</h2>
       <div class="sub">${MONTHS[month]} ${year} &nbsp;|&nbsp; ${pfRows.length} eligible staff &nbsp;|&nbsp; All Departments Combined</div></div>
       <button onclick="window.print()" style="background:#d4780a;color:white;border:none;padding:8px 18px;border-radius:5px;cursor:pointer;font-weight:700;">🖨️ Print</button>
     </div>
@@ -1110,7 +1110,7 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
       <thead><tr>
         <th class="left">#</th><th class="left">Employee</th><th class="left">Dept</th>
         <th>Gross Earned</th><th>PF Wages (max ₹25,000)</th><th>PF @ 12%</th>
-        <th>Ee Share (8.33%)</th><th>Er Share (3.67%)</th><th>ESI @ 0.75%</th><th>Total PF+ESI</th>
+        <th>Ee Share (8.33%)</th><th>Er Share (3.67%)</th>
       </tr></thead>
       <tbody>${allRows.map((s,i)=>{
         const basis=s.pfWage;const ee=r2(Math.min(basis,15000)*0.0833);const er=r2(s.pfAmt-ee);
@@ -1120,8 +1120,6 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
           <td>${s.baseSal>0?`₹${fi(s.baseSal)}`:'<span style="color:#bbb">Absent</span>'}</td>
           <td>${basis>0?`₹${fi(basis)}`:"—"}</td><td>${s.pfAmt>0?`₹${fi(s.pfAmt)}`:"—"}</td>
           <td>${ee>0?`₹${fi(ee)}`:"—"}</td><td>${er>0?`₹${fi(er)}`:"—"}</td>
-          <td>${s.esiAmt>0?`₹${fi(s.esiAmt)}`:(s.emp.pfEsi&&!s.esiOk?"No ESI (>21,000)":"—")}</td>
-          <td>${(s.pfAmt+s.esiAmt)>0?`<b>₹${fi(s.pfAmt+s.esiAmt)}</b>`:"—"}</td>
         </tr>`;}).join("")}
       </tbody>
       <tfoot><tr>
@@ -1129,7 +1127,6 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
         <td>₹${fi(totGross)}</td><td>₹${fi(totBasis)}</td><td>₹${fi(totPF)}</td>
         <td>₹${fi(pfRows.reduce((s,r)=>s+r2(Math.min(r.pfWage,15000)*0.0833),0))}</td>
         <td>₹${fi(pfRows.reduce((s,r)=>s+r2(r.pfAmt-r2(Math.min(r.pfWage,15000)*0.0833)),0))}</td>
-        <td>₹${fi(totESI)}</td><td>₹${fi(totPF+totESI)}</td>
       </tr></tfoot>
     </table>
     <div class="sign"><span>Prepared by: ___________________</span><span>Verified by: ___________________</span><span>Authorised by: ___________________</span></div>
