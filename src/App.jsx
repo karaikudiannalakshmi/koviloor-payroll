@@ -49,14 +49,19 @@ const fv=v=>parseFloat(v||0)||0;
 
 // ── Statutory rules (PF / ESI) ────────────────────────────────────
 const PF_RATE=0.12;          // employee PF share
-const PF_WAGE_CAP=25000;     // PF is calculated on salary up to Rs 25,000 only
 const ESI_RATE=0.0075;       // employee ESI share
 const ESI_ER_RATE=0.0325;    // employer ESI share
-const ESI_LIMIT=21000;       // salary above Rs 21,000 is NOT eligible for ESI
-const BASIC_PCT=1;           // share of salary treated as wages. 1 = full salary (0.70 would give the old "70% basic")
-const pfWageOf=sal=>Math.min(r2(sal*BASIC_PCT),PF_WAGE_CAP);
+// Salary = 70% Basic + 30% HRA. PF and ESI are calculated on the 70% Basic only.
+// Rules change by month so that old months are never recalculated:
+//   up to Oct 2026 : 70% Basic, NO PF ceiling, NO ESI salary limit   (as originally filed)
+//   from Nov 2026  : 70% Basic, PF wage ceiling Rs 25,000, ESI only if salary <= Rs 21,000
+const NEW_RULES_FROM={y:2026,m:11};
+const rulesFor=(y,m)=>(y*12+m>=NEW_RULES_FROM.y*12+NEW_RULES_FROM.m)
+  ?{basicPct:0.70,pfCap:25000,esiLimit:21000}
+  :{basicPct:0.70,pfCap:Infinity,esiLimit:Infinity};
+const pfWageOf=(sal,R)=>Math.min(r2(sal*R.basicPct),R.pfCap);
 const esiSalaryOf=(emp,baseSal)=>emp.daily?baseSal:fv(emp.rate);   // monthly/fixed staff: contract salary decides eligibility
-const esiOkOf=(emp,baseSal)=>esiSalaryOf(emp,baseSal)<=ESI_LIMIT;
+const esiOkOf=(emp,baseSal,R)=>esiSalaryOf(emp,baseSal)<=R.esiLimit;
 
 // ── Styles ────────────────────────────────────────────────────────
 const T={maroon:"#6b1a1a",maroonD:"#4a0e0e",maroonL:"#8b2a2a",saffron:"#d4780a",saffronL:"#f0a030",saffronPale:"#fdf3e3",goldL:"#e8c06a",cream:"#fef9f0",border:"#e8d5b0",muted:"#8a7060",text:"#2d1a0e",bg:"#f5efe3",success:"#1a6b3a",danger:"#8b1a1a",white:"#ffffff",blue:"#1a3d6b",blueL:"#dde8ff",green:"#1a5a3a",greenL:"#ddf5e8"};
@@ -271,13 +276,15 @@ function Main(){
     const lnTotal=r2(lnOB+lnGiven);
     const lnDed=r2(Math.min(lnEmi,lnTotal));
     const lnBal=r2(lnTotal-lnDed);
-    const pfWage = emp.pfEsi ? pfWageOf(baseSal) : 0;
-    const esiOk  = emp.pfEsi ? esiOkOf(emp,baseSal) : true;
+    const R = rulesFor(year,month);
+    const pfWage = emp.pfEsi ? pfWageOf(baseSal,R) : 0;
+    const esiOk  = emp.pfEsi ? esiOkOf(emp,baseSal,R) : true;
     const pfAmt  = emp.pfEsi ? r2(pfWage * PF_RATE) : r2(fv(pf[emp.id]));
-    const esiAmt = emp.pfEsi ? (esiOk ? r2(r2(baseSal * BASIC_PCT) * ESI_RATE) : 0) : r2(fv(esi[emp.id]));
+    const esiAmt = emp.pfEsi ? (esiOk ? r2(r2(baseSal * R.basicPct) * ESI_RATE) : 0) : r2(fv(esi[emp.id]));
+    const basicPart=r2(baseSal*R.basicPct), hraPart=r2(baseSal-basicPart);
     const rentAmt=r2(fv(emp.rent));
     const totalDed=r2(advAmt+lnDed+pfAmt+esiAmt+rentAmt);
-    return {emp,daysWorked:r2(dw2),otHours:r2(otH),baseSal,otPay,gross,advAmt,lnOB,lnGiven,lnEmi,lnDed,lnBal,pfWage,esiOk,pfAmt,esiAmt,rentAmt,totalDed,net:r5(gross-totalDed)};
+    return {emp,daysWorked:r2(dw2),otHours:r2(otH),baseSal,otPay,gross,basicPart,hraPart,advAmt,lnOB,lnGiven,lnEmi,lnDed,lnBal,pfWage,esiOk,pfAmt,esiAmt,rentAmt,totalDed,net:r5(gross-totalDed)};
   }),[monthEmps,d,adv,loan,pf,esi,nd,year,month]);
 
   const exportData=()=>{
@@ -293,7 +300,7 @@ function Main(){
     r.readAsText(f);e.target.value="";
   };
 
-  const ALL_TABS=[{id:"att",icon:"📅",label:"Attendance"},{id:"salary",icon:"💰",label:"Salary"},{id:"adv",icon:"💳",label:"Advance"},{id:"ded",icon:"📋",label:"Loans (EMI)"},{id:"pfesi",icon:"🏛",label:"PF & ESI"},{id:"payslip",icon:"🧾",label:"Payslips"},{id:"bank",icon:"🏦",label:"Bank Upload"},{id:"emps",icon:"👥",label:"Employees"},{id:"depts",icon:"🏛️",label:"Departments"}];
+  const ALL_TABS=[{id:"att",icon:"📅",label:"Attendance"},{id:"salary",icon:"💰",label:"Salary"},{id:"adv",icon:"💳",label:"Advance"},{id:"ded",icon:"📋",label:"Loans (EMI)"},{id:"pfesi",icon:"🏛",label:"PF & ESI"},{id:"rice",icon:"🍚",label:"Rice"},{id:"payslip",icon:"🧾",label:"Payslips"},{id:"bank",icon:"🏦",label:"Bank Upload"},{id:"emps",icon:"👥",label:"Employees"},{id:"depts",icon:"🏛️",label:"Departments"}];
   const TABS=role==="admin"?ALL_TABS:ALL_TABS.filter(t=>t.id==="att");
   const safeTab=TABS.find(t=>t.id===tab)?tab:"att";
 
@@ -363,6 +370,7 @@ function Main(){
         {safeTab==="adv"    &&role==="admin"&&<AdvanceTab {...{emps:monthEmps,depts,activeDept,adv,month,year,showToast,write}}/>}
         {safeTab==="ded"    &&role==="admin"&&<DedTab {...{emps:monthEmps,depts,activeDept,adv,loan,month,year,showToast,write,d}}/>}
         {safeTab==="pfesi"  &&role==="admin"&&<PFESITab {...{settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps:monthEmps,showToast}}/>}
+        {safeTab==="rice"   &&role==="admin"&&<RiceTab {...{emps:monthEmps,depts,activeDept,days,year,month,ga}}/>}
         {safeTab==="payslip"&&role==="admin"&&<PayslipTab {...{settle,depts,activeDept,month,year}}/>}
         {safeTab==="bank"   &&role==="admin"&&<BankTab {...{settle,depts,activeDept,month,year,dbAcc,write,d}}/>}
         {safeTab==="emps"   &&role==="admin"&&<EmpsTab {...{emps,depts,activeDept,nid,write,d}}/>}
@@ -628,7 +636,7 @@ function SalaryTab({settle,depts,activeDept,month,year}){
     <table>
       <thead class="pf-hdr"><tr>
         <th class="left">#</th><th class="left">Employee</th>
-        <th>Gross Earned</th><th>PF Wages (max ₹25,000)</th><th>PF @ 12%</th><th>ESI @ 0.75%</th><th>Total PF+ESI</th>
+        <th>Gross Earned</th><th>PF Wages (70% Basic)</th><th>PF @ 12%</th><th>ESI @ 0.75%</th><th>Total PF+ESI</th>
       </tr></thead>
       <tbody>${rows.map((s,i)=>{
         const basis=s.pfWage;
@@ -1109,7 +1117,7 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
     <table>
       <thead><tr>
         <th class="left">#</th><th class="left">Employee</th><th class="left">Dept</th>
-        <th>Gross Earned</th><th>PF Wages (max ₹25,000)</th><th>PF @ 12%</th>
+        <th>Gross Earned</th><th>PF Wages (70% Basic)</th><th>PF @ 12%</th>
         <th>Ee Share (8.33%)</th><th>Er Share (3.67%)</th>
       </tr></thead>
       <tbody>${allRows.map((s,i)=>{
@@ -1165,7 +1173,7 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
         dataRows.push([dname,...Array(9).fill(null)]);
         emps.forEach(s=>{
           const fixed=r2(fv(s.emp.rate));const net=s.emp.fixed?fixed:r2(s.baseSal);const lop=r2(fixed-net);
-          const basic=r2(net*BASIC_PCT);const ee=r2(basic*ESI_RATE);const er=r2(basic*ESI_ER_RATE);
+          const basic=r2(net*rulesFor(year,month).basicPct);const ee=r2(basic*ESI_RATE);const er=r2(basic*ESI_ER_RATE);
           dataRows.push([sno,s.emp.name,"",s.emp.esino||"",fixed,lop||null,net,basic,ee,er]);
           totFixed+=fixed;totLop+=lop;totNet+=net;totBasic+=basic;totEE+=ee;totER+=er;sno++;
         });
@@ -1190,7 +1198,7 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
     const w=window.open("","_blank","width=1100,height=800");
     const esiCalc=allRows.filter(s=>s.esiOk).map(s=>{
       const fixed=r2(fv(s.emp.rate));const net=s.emp.fixed?fixed:r2(s.baseSal);const lop=r2(fixed-net);
-      const basis=r2(net*BASIC_PCT);const ee=r2(basis*ESI_RATE);const er=r2(basis*ESI_ER_RATE);
+      const basis=r2(net*rulesFor(year,month).basicPct);const ee=r2(basis*ESI_RATE);const er=r2(basis*ESI_ER_RATE);
       return {...s,fixed,lop,net,basis,ee,er};
     });
     const totFixed=esiCalc.reduce((s,r)=>s+r.fixed,0),totLop=esiCalc.reduce((s,r)=>s+r.lop,0),totNet=esiCalc.reduce((s,r)=>s+r.net,0);
@@ -1267,7 +1275,7 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
           </div>
         </div>
         <div style={{padding:"12px 16px",display:"flex",gap:12,flexWrap:"wrap"}}>
-          {[{label:"Eligible Staff",val:vPf.length,unit:"employees",bg:"#e8f0ff",tc:"#1a3d6b"},{label:"Total Gross",val:`₹${fi(vGross)}`,bg:"#fdf5e8",tc:T.maroon},{label:"PF Wages (max ₹25,000)",val:`₹${fi(vBasis)}`,bg:"#edf5ff",tc:"#1a3d6b"},{label:"Total PF (12%)",val:`₹${fi(vPFt)}`,bg:"#dbeafe",tc:"#1e3a8a"},{label:"Total ESI (0.75%)",val:`₹${fi(vESI)}`,bg:"#dcfce7",tc:"#14532d"},{label:"Grand Total",val:`₹${fi(vPFt+vESI)}`,bg:"#1a3d6b",tc:"white"}].map(x=>(
+          {[{label:"Eligible Staff",val:vPf.length,unit:"employees",bg:"#e8f0ff",tc:"#1a3d6b"},{label:"Total Gross",val:`₹${fi(vGross)}`,bg:"#fdf5e8",tc:T.maroon},{label:"PF Wages (70% Basic)",val:`₹${fi(vBasis)}`,bg:"#edf5ff",tc:"#1a3d6b"},{label:"Total PF (12%)",val:`₹${fi(vPFt)}`,bg:"#dbeafe",tc:"#1e3a8a"},{label:"Total ESI (0.75%)",val:`₹${fi(vESI)}`,bg:"#dcfce7",tc:"#14532d"},{label:"Grand Total",val:`₹${fi(vPFt+vESI)}`,bg:"#1a3d6b",tc:"white"}].map(x=>(
             <div key={x.label} style={{background:x.bg,borderRadius:8,padding:"10px 16px",textAlign:"center",minWidth:110}}>
               <div style={{fontSize:9,color:x.tc==="white"?"#aac4ff":T.muted,fontWeight:700,textTransform:"uppercase"}}>{x.label}</div>
               <div style={{fontSize:18,fontWeight:900,color:x.tc,marginTop:2}}>{x.val}</div>
@@ -1293,7 +1301,7 @@ function PFESITab({settle,depts,activeDept,month,year,pf,esi,write,d,mkey,emps,s
               <th style={{...thS,textAlign:"left",background:"#1a3d6b",minWidth:150}}>Employee</th>
               <th style={{...thS,textAlign:"left",background:"#1a3d6b",minWidth:110}}>Dept</th>
               <th style={{...thS,background:"#2d3d6b"}}>Gross</th>
-              <th style={{...thS,background:"#2d3d6b"}}>PF Wages (max ₹25,000)</th>
+              <th style={{...thS,background:"#2d3d6b"}}>PF Wages (70% Basic)</th>
               <th style={{...thS,background:"#1a5a8b"}}>PF (12%)</th>
               <th style={{...thS,background:"#1a5a8b"}}>Ee (8.33%)</th>
               <th style={{...thS,background:"#1a5a8b"}}>Er (3.67%)</th>
@@ -1497,7 +1505,7 @@ function PayslipTab({settle,depts,activeDept,month,year}){
     <div class="hdr"><div><h2>🛕 Koviloor Madalayam</h2><div class="sub">${dept?.name} · ${s.emp.name} · ${MONTHS[month]} ${year}</div></div><div class="badge">${s.daysWorked} Days</div></div>
     <div class="body">
       <div class="sec">Earnings</div>
-      <div class="grid"><div><div class="row"><span class="lbl">Basic (${s.daysWorked}d)</span><span class="val">₹${fi(s.baseSal)}</span></div></div><div><div class="row"><span class="lbl">OT Pay</span><span class="val">${s.otPay>0?"₹"+fi(s.otPay):"Nil"}</span></div></div></div>
+      <div class="grid"><div><div class="row"><span class="lbl">Basic 70% (${s.daysWorked}d)</span><span class="val">₹${fi(s.basicPart)}</span></div><div class="row"><span class="lbl">HRA 30%</span><span class="val">₹${fi(s.hraPart)}</span></div></div><div><div class="row"><span class="lbl">OT Pay</span><span class="val">${s.otPay>0?"₹"+fi(s.otPay):"Nil"}</span></div></div></div>
       <div class="tot"><span>Gross</span><span style="color:#1a6b3a">₹${fi(s.gross)}</span></div>
       <div class="sec">Deductions</div>
       <div class="grid"><div><div class="row"><span class="lbl">Advance</span><span class="val">−₹${fi(s.advAmt)}</span></div><div class="row"><span class="lbl">Loan Deduction</span><span class="val">−₹${fi(s.lnDed)}</span></div>${s.lnBal>0?`<div class="row"><span class="lbl" style="font-size:11px">Loan Balance c/f</span><span class="val" style="font-size:11px">₹${fi(s.lnBal)}</span></div>`:""}</div><div><div class="row"><span class="lbl">PF</span><span class="val">−₹${fi(s.pfAmt)}</span></div><div class="row"><span class="lbl">ESI</span><span class="val">−₹${fi(s.esiAmt)}</span></div>${s.rentAmt>0?`<div class="row"><span class="lbl">Accommodation Rent</span><span class="val">−₹${fi(s.rentAmt)}</span></div>`:""}</div></div>
@@ -1530,7 +1538,7 @@ function PayslipTab({settle,depts,activeDept,month,year}){
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0 12px",marginBottom:10}}>
                 <div>
                   <div style={{fontSize:10,fontWeight:700,color:T.success,marginBottom:5}}>EARNINGS</div>
-                  {[{l:`Basic (${s.daysWorked}d)`,v:s.baseSal},{l:"OT Pay",v:s.otPay}].map(x=>(
+                  {[{l:`Basic 70% (${s.daysWorked}d)`,v:s.basicPart},{l:"HRA 30%",v:s.hraPart},{l:"OT Pay",v:s.otPay}].map(x=>(
                     <div key={x.l} style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:3,paddingBottom:3,borderBottom:`1px solid ${T.border}`}}>
                       <span style={{color:T.muted}}>{x.l}</span><span style={{fontWeight:600}}>₹{fi(x.v)}</span>
                     </div>
@@ -1592,6 +1600,7 @@ function BankTab({settle,depts,activeDept,month,year,dbAcc,write,d}){
 
   return(
     <div style={{display:"flex",flexDirection:"column",gap:16}}>
+      <RefundCard {...{settle,depts,month,year,d}}/>
       <div style={card}>
         <div style={{...sec,background:"#1a3d6b"}}>
           <span>🏦 Combined Bank Upload — {MONTHS[month]} {year}</span>
@@ -1664,6 +1673,181 @@ function BankTab({settle,depts,activeDept,month,year,dbAcc,write,d}){
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+
+// ── RICE REGISTER ─────────────────────────────────────────────────
+// 0.5 kg per day of attendance (full day = 0.5 kg, half day = 0.25 kg, absent = 0)
+const RICE_PER_DAY_KG=0.5;
+function RiceTab({emps,depts,activeDept,days,year,month,ga}){
+  const dept=depts.find(x=>x.id===activeDept);
+  const rows=emps.filter(e=>e.rice&&e.deptId===activeDept);
+  const allRice=emps.filter(e=>e.rice);
+  const kg=(e,day)=>{const v=ga(e.id,day);return v==null?0:fv(v)*RICE_PER_DAY_KG;};
+  const empDays=e=>days.reduce((s,day)=>s+(ga(e.id,day)==null?0:fv(ga(e.id,day))),0);
+  const empKg=e=>r2(empDays(e)*RICE_PER_DAY_KG);
+  const dayKg=day=>rows.reduce((s,e)=>s+kg(e,day),0);
+  const deptTotal=r2(rows.reduce((s,e)=>s+empKg(e),0));
+  const grandTotal=r2(allRice.reduce((s,e)=>s+empKg(e),0));
+  const fk=n=>n>0?(Math.round(n*100)/100).toString():"—";
+  const cellStyle=v=>v===1?{bg:"#edf7f2",c:"#145a32"}:v===0.5?{bg:"#fff3e0",c:"#c97838"}:{bg:"",c:T.muted};
+
+  const printRice=()=>{
+    const w=window.open("","_blank","width=1200,height=800");
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Rice Register</title><style>
+      body{font-family:Arial,sans-serif;margin:0;padding:16px;font-size:10px;color:#111;}
+      h2{margin:0;font-size:15px;} .sub{font-size:10px;color:#666;margin:3px 0 10px;}
+      table{border-collapse:collapse;width:100%;font-size:9px;}
+      th{background:#6b1a1a;color:white;padding:4px 3px;text-align:center;border:1px solid #4a0e0e;}
+      th.left,td.left{text-align:left;} td{padding:3px 2px;border:1px solid #ddd;text-align:center;}
+      td.tot{font-weight:800;background:#fdf3e3;} tfoot td{background:#6b1a1a;color:white;font-weight:800;}
+      .sign{margin-top:36px;display:flex;justify-content:space-between;font-size:11px;color:#666;}
+      @media print{button{display:none!important;}}
+    </style></head><body>
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div><h2>🍚 Rice Register — ${dept?.name||""}</h2><div class="sub">${MONTHS[month]} ${year} · ${RICE_PER_DAY_KG} kg per day of attendance · ${rows.length} staff</div></div>
+      <button onclick="window.print()" style="background:#d4780a;color:white;border:none;padding:8px 18px;border-radius:5px;cursor:pointer;font-weight:700;">🖨️ Print</button>
+    </div>
+    <table><thead><tr><th class="left">#</th><th class="left">Employee</th><th>Days</th>${days.map(d=>`<th>${d}</th>`).join("")}<th>Total kg</th></tr></thead>
+    <tbody>${rows.map((e,i)=>`<tr><td class="left">${i+1}</td><td class="left"><b>${e.name}</b></td><td>${empDays(e)}</td>${days.map(d=>`<td>${ga(e.id,d)==null||fv(ga(e.id,d))===0?"":fk(kg(e,d))}</td>`).join("")}<td class="tot">${fk(empKg(e))}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td class="left" colspan="3">TOTAL kg</td>${days.map(d=>`<td>${dayKg(d)>0?fk(dayKg(d)):""}</td>`).join("")}<td>${fk(deptTotal)}</td></tr></tfoot></table>
+    <div class="sign"><span>Prepared by: ___________________</span><span>Issued by: ___________________</span><span>Authorised by: ___________________</span></div>
+    </body></html>`);
+    w.document.close();
+  };
+
+  return(
+    <div style={card}>
+      <div style={sec}>
+        <span>🍚 Rice Register — {dept?.name} — {MONTHS[month]} {year}</span>
+        <button onClick={printRice} style={btn(T.saffron,T.maroonD,true)}>🖨️ Print</button>
+      </div>
+      <div style={{padding:"12px 16px",display:"flex",gap:12,flexWrap:"wrap"}}>
+        {[{l:"Eligible Staff (this dept)",v:rows.length},{l:"Rice — this dept",v:`${fk(deptTotal)} kg`},{l:"Rice — all departments",v:`${fk(grandTotal)} kg`,dark:true}].map(x=>(
+          <div key={x.l} style={{background:x.dark?T.maroon:T.saffronPale,borderRadius:8,padding:"10px 16px",textAlign:"center",minWidth:130}}>
+            <div style={{fontSize:9,color:x.dark?T.goldL:T.muted,fontWeight:700,textTransform:"uppercase"}}>{x.l}</div>
+            <div style={{fontSize:18,fontWeight:900,color:x.dark?"white":T.maroon,marginTop:2}}>{x.v}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{padding:"6px 16px 10px",fontSize:11,color:T.muted,fontFamily:"sans-serif"}}>💡 {RICE_PER_DAY_KG} kg for a full day · {RICE_PER_DAY_KG/2} kg for a half day · nothing for absent. Tick <b>Rice Eligible</b> in the Employees tab.</div>
+      {rows.length===0?<div style={{padding:32,textAlign:"center",color:T.muted}}>No rice-eligible employees in this department.</div>:(
+        <div style={{overflowX:"auto"}}>
+          <table style={{borderCollapse:"collapse",minWidth:"100%"}}>
+            <thead><tr>
+              <th style={{...thS,textAlign:"left",minWidth:150,position:"sticky",left:0,zIndex:2}}>Employee</th>
+              <th style={thS}>Days</th>
+              {days.map(day=><th key={day} style={{...thS,minWidth:30,padding:"3px 1px"}}><div style={{fontSize:8,opacity:0.7}}>{DOW[dow(year,month,day)]}</div><div style={{fontSize:11}}>{day}</div></th>)}
+              <th style={{...thS,background:T.saffron,color:T.maroonD}}>Total kg</th>
+            </tr></thead>
+            <tbody>{rows.map((e,i)=>{
+              const rb=i%2===0?T.white:"#fdf5e8";
+              return <tr key={e.id}>
+                <td style={{...tdL,background:rb,position:"sticky",left:0,zIndex:1,fontWeight:600}}>{e.name}</td>
+                <td style={{...tdS,background:rb,fontWeight:700,color:T.maroon,textAlign:"center"}}>{empDays(e)}</td>
+                {days.map(day=>{const v=ga(e.id,day);const st=cellStyle(v);return <td key={day} style={{textAlign:"center",padding:"4px 1px",background:st.bg||rb,color:st.c,fontSize:11,fontWeight:700,borderLeft:`1px solid ${T.border}`}}>{v==null||fv(v)===0?"":fk(kg(e,day))}</td>;})}
+                <td style={{...tdS,background:T.saffronPale,fontWeight:900,color:T.maroon,textAlign:"center"}}>{fk(empKg(e))}</td>
+              </tr>;
+            })}</tbody>
+            <tfoot><tr style={{background:T.maroon,color:"white"}}>
+              <td style={{...tdL,color:"white",fontWeight:700,background:T.maroon,position:"sticky",left:0}} colSpan={2}>TOTAL kg</td>
+              {days.map(day=><td key={day} style={{...tdS,color:T.goldL,fontWeight:700,fontSize:10,textAlign:"center",padding:"4px 1px"}}>{dayKg(day)>0?fk(dayKg(day)):""}</td>)}
+              <td style={{...tdS,color:T.goldL,fontWeight:900,textAlign:"center"}}>{fk(deptTotal)}</td>
+            </tr></tfoot>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+// ── PF / ESI EXCESS-DEDUCTION REFUND (Nov 2026 correction) ─────────
+// November 2026 salary was paid with PF/ESI on the FULL salary (PF ceiling 25,000, ESI limit 21,000).
+// The correct basis is 70% Basic. The difference deducted in excess is refunded through this bank file.
+const PAID_RULES={basicPct:1,pfCap:25000,esiLimit:21000};
+function RefundCard({settle,depts,month,year,d}){
+  const [incEsi,setIncEsi]=useState(true);
+  const [mode,setMode]=useState("NEFT");
+  const [pdate,setPdate]=useState(()=>{const t=new Date();return `${String(t.getDate()).padStart(2,"0")}-${String(t.getMonth()+1).padStart(2,"0")}-${t.getFullYear()}`;});
+  if(year*12+month<NEW_RULES_FROM.y*12+NEW_RULES_FROM.m) return null;
+  const rows=settle.filter(s=>s.emp.pfEsi).map(s=>{
+    const paidPf=r2(pfWageOf(s.baseSal,PAID_RULES)*PF_RATE);
+    const paidEsi=esiOkOf(s.emp,s.baseSal,PAID_RULES)?r2(r2(s.baseSal*PAID_RULES.basicPct)*ESI_RATE):0;
+    const exPf=Math.max(0,r2(paidPf-s.pfAmt));
+    const exEsi=incEsi?Math.max(0,r2(paidEsi-s.esiAmt)):0;
+    return {s,paidPf,paidEsi,exPf,exEsi,refund:Math.round(exPf+exEsi)};
+  }).filter(r=>r.refund>0);
+  const withAcc=rows.filter(r=>r.s.emp.acc);
+  const total=rows.reduce((t,r)=>t+r.refund,0);
+  const accOf=(emp)=>{const dp=depts.find(x=>x.id===emp.deptId);return (dp?.separateBank?d[`dbAcc_${emp.deptId}`]:d.dbAcc_common)||"";};
+  const download=()=>{
+    const go=()=>{
+      const XLSX=window.XLSX;
+      const hdr=["PYMT_PROD_TYPE_CODE","PYMT_MODE","DEBIT_ACC_NO","BNF_NAME","BENE_ACC_NO","BENE_IFSC","AMOUNT","DEBIT_NARR","CREDIT_NARR","MOBILE_NUM","EMAIL_ID","REMARK","PYMT_DATE","REF_NO","ADDL_INFO1","ADDL_INFO2","ADDL_INFO3","ADDL_INFO4","ADDL_INFO5"];
+      const narr=`PF refund ${MONTHS[month]} ${year}`;
+      const data=withAcc.map(r=>{
+        const e=r.s.emp;const icici=(e.ifsc||"").toUpperCase().startsWith("ICIC");
+        return ["PAB_VENDOR",icici?"WIB":mode,accOf(e),(e.bankName||e.name).replace(/[^a-zA-Z0-9 ]/g,"").substring(0,32),String(e.acc),e.ifsc||"",r.refund,"",narr,"","","",pdate,"","","","","",""];
+      });
+      const ws=XLSX.utils.aoa_to_sheet([hdr,...data]);
+      data.forEach((_,i)=>["C","E","F"].forEach(c=>{const cell=ws[`${c}${i+2}`];if(cell){cell.t="s";cell.z="@";}}));
+      const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Sheet1");
+      XLSX.writeFile(wb,`PF_Refund_${MONTHS[month]}_${year}.xls`,{bookType:"xls"});
+    };
+    if(window.XLSX)go();
+    else{const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";sc.onload=go;document.head.appendChild(sc);}
+  };
+  return(
+    <div style={card}>
+      <div style={{...sec,background:"#7a4a00"}}>
+        <span>↩ PF / ESI Excess Deduction Refund — {MONTHS[month]} {year}</span>
+        <span style={{fontSize:11,opacity:0.8,fontWeight:400}}>Paid on full salary → correct basis 70% Basic</span>
+      </div>
+      <div style={{padding:14,display:"flex",gap:14,alignItems:"flex-end",flexWrap:"wrap",borderBottom:`1px solid ${T.border}`}}>
+        <label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,fontWeight:700,color:T.maroon,cursor:"pointer"}}>
+          <input type="checkbox" checked={incEsi} onChange={e=>setIncEsi(e.target.checked)}/> Include ESI excess
+        </label>
+        <div><label style={{display:"block",fontSize:10,color:T.muted,fontWeight:700,marginBottom:3}}>PAYMENT MODE (non-ICICI)</label>
+          <select value={mode} onChange={e=>setMode(e.target.value)} style={inp(110)}>{["NEFT","IMPS","RTGS","FT"].map(m=><option key={m}>{m}</option>)}</select></div>
+        <div><label style={{display:"block",fontSize:10,color:T.muted,fontWeight:700,marginBottom:3}}>PAYMENT DATE (DD-MM-YYYY)</label>
+          <input value={pdate} onChange={e=>setPdate(e.target.value)} style={inp(130)}/></div>
+        <button onClick={download} disabled={withAcc.length===0} style={{...btn("#7a4a00","white"),fontWeight:800,fontSize:13,opacity:withAcc.length?1:0.4}}>⬇️ Download Refund XLS</button>
+        <div style={{marginLeft:"auto",background:T.saffronPale,border:`1px solid ${T.border}`,borderRadius:8,padding:"10px 18px",textAlign:"center"}}>
+          <div style={{fontSize:10,color:T.muted,fontWeight:700}}>TOTAL REFUND</div>
+          <div style={{fontSize:22,fontWeight:900,color:T.maroon}}>₹{fi(total)}</div>
+          <div style={{fontSize:11,color:T.muted}}>{rows.length} employees</div>
+        </div>
+      </div>
+      {rows.length===0?<div style={{padding:24,textAlign:"center",color:T.muted}}>No excess deduction found for this month.</div>:(
+        <div style={{overflowX:"auto"}}><table style={{borderCollapse:"collapse",width:"100%"}}>
+          <thead><tr>
+            <th style={{...thS,textAlign:"left"}}>Employee</th><th style={{...thS,textAlign:"left"}}>Dept</th>
+            <th style={thS}>PF deducted</th><th style={thS}>PF correct</th><th style={{...thS,background:T.blue}}>PF excess</th>
+            <th style={thS}>ESI deducted</th><th style={thS}>ESI correct</th><th style={{...thS,background:T.green}}>ESI excess</th>
+            <th style={{...thS,background:T.saffron,color:T.maroonD}}>Refund</th><th style={{...thS,textAlign:"left"}}>Account</th>
+          </tr></thead>
+          <tbody>{rows.map((r,i)=>(
+            <tr key={r.s.emp.id} style={{background:i%2===0?T.white:"#fdf5e8"}}>
+              <td style={tdL}><b>{r.s.emp.name}</b></td>
+              <td style={{...tdL,fontSize:11,color:T.muted}}>{depts.find(x=>x.id===r.s.emp.deptId)?.name}</td>
+              <td style={tdS}>₹{fi(r.paidPf)}</td><td style={tdS}>₹{fi(r.s.pfAmt)}</td><td style={{...tdS,fontWeight:700,color:T.blue}}>₹{fi(r.exPf)}</td>
+              <td style={tdS}>₹{fi(r.paidEsi)}</td><td style={tdS}>₹{fi(r.s.esiAmt)}</td><td style={{...tdS,fontWeight:700,color:T.green}}>{incEsi?`₹${fi(r.exEsi)}`:"—"}</td>
+              <td style={{...tdS,fontWeight:900,color:T.maroon}}>₹{fi(r.refund)}</td>
+              <td style={{...tdL,fontFamily:"monospace",fontSize:12}}>{r.s.emp.acc||<span style={{color:T.danger,fontSize:11}}>⚠ No account</span>}</td>
+            </tr>))}
+          </tbody>
+          <tfoot><tr style={{background:"#7a4a00",color:"white"}}>
+            <td colSpan={4} style={{...tdL,color:"white",fontWeight:700}}>TOTAL</td>
+            <td style={{...tdS,color:"#aac4ff",fontWeight:800}}>₹{fi(rows.reduce((t,r)=>t+r.exPf,0))}</td><td colSpan={2}></td>
+            <td style={{...tdS,color:"#90eeda",fontWeight:800}}>₹{fi(rows.reduce((t,r)=>t+r.exEsi,0))}</td>
+            <td style={{...tdS,color:T.goldL,fontWeight:900}}>₹{fi(total)}</td><td></td>
+          </tr></tfoot>
+        </table></div>
+      )}
+      <div style={{padding:"8px 14px",fontSize:11,color:T.muted,fontFamily:"sans-serif"}}>Debit account is taken from the Bank Upload account entered for each employee's department (combined account unless the department has a separate account). ICICI accounts go as WIB.</div>
     </div>
   );
 }
@@ -1771,7 +1955,7 @@ function EmpsTab({emps,depts,activeDept,nid,write,d}){
         </div>
       )}
 
-      <div style={sec}><span>👥 Employees — {dept?.name}</span><button onClick={()=>setEd({id:0,deptId:activeDept,name:"",rate:"",rent:"",uan:"",esino:"",fixed:false,daily:false,pfEsi:false,bankName:"",acc:"",ifsc:""})} style={btn(T.saffron,T.maroonD,true)}>+ Add</button></div>
+      <div style={sec}><span>👥 Employees — {dept?.name}</span><button onClick={()=>setEd({id:0,deptId:activeDept,name:"",rate:"",rent:"",uan:"",esino:"",fixed:false,daily:false,pfEsi:false,rice:false,bankName:"",acc:"",ifsc:""})} style={btn(T.saffron,T.maroonD,true)}>+ Add</button></div>
 
       {/* ── Lost Employee Recovery ── */}
       {lostEmps.length>0&&(
@@ -1818,8 +2002,14 @@ function EmpsTab({emps,depts,activeDept,nid,write,d}){
               <label htmlFor="pfEsiChk" style={{fontSize:12,fontWeight:700,color:"#1a3d6b",cursor:"pointer"}}>
                 PF &amp; ESI Eligible
                 {ed.pfEsi && ed.rate && <span style={{marginLeft:6,fontSize:11,color:T.muted,fontWeight:400}}>
-                  PF: ₹{Math.round(pfWageOf(fv(ed.rate))*PF_RATE)} · ESI: {fv(ed.rate)<=ESI_LIMIT?`₹${Math.round(fv(ed.rate)*BASIC_PCT*ESI_RATE)}`:"not eligible (> ₹21,000)"}
+                  {(()=>{const R=rulesFor(year,month);return <>PF: ₹{Math.round(pfWageOf(fv(ed.rate),R)*PF_RATE)} · ESI: {fv(ed.rate)<=R.esiLimit?`₹${Math.round(fv(ed.rate)*R.basicPct*ESI_RATE)}`:"not eligible (> ₹21,000)"}</>;})()}
                 </span>}
+              </label>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              <input type="checkbox" id="riceChk" checked={!!ed.rice} onChange={e=>setEd(p=>({...p,rice:e.target.checked}))} style={{width:16,height:16,cursor:"pointer"}}/>
+              <label htmlFor="riceChk" style={{fontSize:12,fontWeight:700,color:"#7a4a00",cursor:"pointer"}}>
+                🍚 Rice Eligible <span style={{fontWeight:400,color:T.muted,fontSize:11}}>(0.5 kg per day of attendance)</span>
               </label>
             </div>
           </div>
@@ -1852,6 +2042,7 @@ function EmpsTab({emps,depts,activeDept,nid,write,d}){
                   ? <span style={{background:"#dcfce7",color:"#14532d",padding:"2px 8px",borderRadius:10,fontSize:11,fontWeight:700}}>Daily Wage</span>
                   : <span style={{background:"#e8f0eb",color:"#1a3d2b",padding:"2px 8px",borderRadius:10,fontSize:11,fontWeight:700}}>Attendance</span>}
                 {e.pfEsi && <span style={{background:"#dbeafe",color:"#1e3a8a",padding:"2px 8px",borderRadius:10,fontSize:10,fontWeight:700}}>PF+ESI</span>}
+                {e.rice && <span style={{background:"#fef3c7",color:"#7a4a00",padding:"2px 8px",borderRadius:10,fontSize:10,fontWeight:700}}>🍚 Rice</span>}
               </div>
             </td>
             <td style={tdS}>₹{fi(e.rate)}</td>
