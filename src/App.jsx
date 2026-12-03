@@ -1772,7 +1772,7 @@ function RefundCard({settle,depts,month,year,d}){
   const [incEsi,setIncEsi]=useState(true);
   const [mode,setMode]=useState("NEFT");
   const [pdate,setPdate]=useState(()=>{const t=new Date();return `${String(t.getDate()).padStart(2,"0")}-${String(t.getMonth()+1).padStart(2,"0")}-${t.getFullYear()}`;});
-  if(year*12+month<NEW_RULES_FROM.y*12+NEW_RULES_FROM.m) return null;
+  if(!(year===2026&&month===11)) return null;   // one-off correction: only November 2026 was paid on the full-salary basis
   const rows=settle.filter(s=>s.emp.pfEsi).map(s=>{
     const paidPf=r2(pfWageOf(s.baseSal,PAID_RULES)*PF_RATE);
     const paidEsi=esiOkOf(s.emp,s.baseSal,PAID_RULES)?r2(r2(s.baseSal*PAID_RULES.basicPct)*ESI_RATE):0;
